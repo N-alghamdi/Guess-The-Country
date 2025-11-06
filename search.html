@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<head>
+  <meta name="viewport" content="width=device-width" />
+  <title>Search Country</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="background-earth"></div>
+
+  <div class="header">
+    <a href="index.html"  class="nav-link">Country Game</a>
+    <a href="search.html" class="nav-link active">Search Country</a>
+  </div>
+
+  <div class="box">
+    <h1>🔎 Search a Country</h1>
+
+    <input id="searchInput" type="text" placeholder="Type country name..." />
+    <button id="searchBtn" class="action-btn">Search</button>
+
+
+    <div id="msg" style="min-height:22px;"></div>
+
+    <div id="result" style="width:100%;"></div>
+  </div>
+
+  <script>
+  const input  = document.getElementById('searchInput');
+  const btn    = document.getElementById('searchBtn');
+  const msgEl  = document.getElementById('msg');
+  const result = document.getElementById('result');
+
+  const norm = s => (s||'').toString().toLowerCase().trim();
+
+  const last = localStorage.getItem('lastSearch') || '';
+  if (last) {
+    input.value = last;
+  }
+
+  function firstCurrency(c){
+    if(!c) return '—';
+    const items = Object.entries(c).map(([code, cur]) => `${code} (${cur.name})`);
+    return items.join(', ') || '—';
+  }
+
+  async function search() {
+    const q = input.value.trim();
+    if (!q){ msgEl.textContent = 'Please type a country name.'; result.innerHTML=''; return; }
+    msgEl.textContent = 'Searching…';
+    result.innerHTML  = '';
+    localStorage.setItem('lastSearch', q);    
+
+    try {
+      const fields = 'name,translations,flags,cca2,cca3,capital,region,subregion,population,languages,currencies,timezones,idd';
+
+      let url = `https://restcountries.com/v3.1/name/${encodeURIComponent(q)}?fields=${fields}`;
+      let res = await fetch(url);
+
+      if (!res.ok) {
+        url = `https://restcountries.com/v3.1/translation/${encodeURIComponent(q)}?fields=${fields}`;
+        res = await fetch(url);
+        if (!res.ok) throw new Error('not found');
+      }
+
+      const data = await res.json();
+
+      
+      const byEn = data.find(c => norm(c?.name?.common) === norm(q));
+      const byAr = data.find(c => norm(c?.translations?.ara?.common) === norm(q));
+      const c = byEn || byAr || data[0];
+
+      const primary = c?.flags?.svg || c?.flags?.png || '';
+      const fallback = c?.cca2 ? `https://flagcdn.com/w320/${c.cca2.toLowerCase()}.png` : '';
+
+      const isArabicQuery = /[\u0600-\u06FF]/.test(q);
+
+      const html = `
+        <img class="result-flag" id="flagImg" src="${primary}" alt="Flag of ${c?.name?.common || ''}">
+        <div class="kv" ${isArabicQuery ? 'dir="rtl"' : ''}>
+          <b>English:</b> <span>${c?.name?.common || '—'}</span>
+          <b>Arabic:</b>  <span>${c?.translations?.ara?.common || '—'}</span>
+          <div class="divider" style="grid-column:1/-1"></div>
+          <b>Official:</b>   <span>${c?.name?.official || '—'}</span>
+          <b>Capital:</b>    <span>${(c?.capital||[]).join(', ') || '—'}</span>
+          <b>Region:</b>     <span>${c?.region || '—'}${c?.subregion ? ' • ' + c.subregion : ''}</span>
+          <b>Population:</b> <span>${c?.population?.toLocaleString?.() || '—'}</span>
+          <b>Languages:</b>  <span>${c?.languages ? Object.values(c.languages).join(', ') : '—'}</span>
+          <b>Currency:</b>   <span>${firstCurrency(c?.currencies)}</span>
+          <b>Timezones:</b>  <span>${(c?.timezones||[]).join(', ') || '—'}</span>
+          <b>Codes:</b>      <span>${c?.cca2 || '—'} / ${c?.cca3 || '—'}</span>
+        </div>
+      `;
+      result.innerHTML = html;
+      msgEl.textContent = '';
+
+      const img = document.getElementById('flagImg');
+      img.onerror = () => { if (fallback && img.src !== fallback) img.src = fallback; };
+
+    } catch (e) {
+      msgEl.textContent = 'No country found. Try another name.';
+      result.innerHTML  = '';
+    }
+  }
+
+  btn.addEventListener('click', search);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+</script>
+
+</body>
+</html>
